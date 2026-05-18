@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm install *)",
+      "Bash(node server.js)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:3001/)",
+      "Bash(where claude *)",
+      "Bash(npx claude *)",
+      "Bash(curl -s http://localhost:3001/)",
+      "Bash(netstat -ano)",
+      "Bash(taskkill *)",
+      "Bash(curl -s -o /dev/null -w \"HTTP %{http_code}\\\\n\" http://localhost:3001/)",
+      "Bash(node *)",
+      "Bash(tasklist)",
+      "Bash(timeout 5 \"/c/Users/90513/AppData/Roaming/npm/node_modules/@anthropic-ai/claude-code/bin/claude.exe\" --dangerously-skip-permissions)",
+      "Bash(\"/c/Users/90513/AppData/Roaming/npm/node_modules/@anthropic-ai/claude-code/bin/claude.exe\" --help)",
+      "Bash(curl -s -o /dev/null -w \"HTTP: %{http_code}\\\\n\" http://localhost:3001/)",
+      "PowerShell(Add-Type -AssemblyName System.IO.Compression.FileSystem; $zip = [System.IO.Compression.ZipFile]::OpenRead\\(\"D:\\\\ait\\\\clui\\\\uploads\\\\Anthony_Lu_Resume.docx\"\\); $entry = $zip.GetEntry\\(\"word/document.xml\"\\); $stream = $entry.Open\\(\\); $reader = New-Object System.IO.StreamReader\\($stream\\); $xml = $reader.ReadToEnd\\(\\); $reader.Close\\(\\); $zip.Dispose\\(\\); [System.Xml.XmlDocument]$doc = New-Object System.Xml.XmlDocument; $doc.LoadXml\\($xml\\); $doc.InnerText)",
+      "Bash(git config *)",
+      "Bash(echo \"exit: $?\")",
+      "Bash(git init *)",
+      "Bash(git add *)"
+    ]
+  }
+}

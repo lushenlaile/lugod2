@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Terminal</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5/css/xterm.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* ── Grid background + scanline ────────────── */
+:root {
+  --char-height: min(60vh, 700px);
+}
+body {
+  font-family: 'JetBrains Mono', 'Consolas', 'Courier New', monospace;
+  background-color: #0a0e27;
+  background-image:
+    linear-gradient(rgba(26,32,80,0.25) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(26,32,80,0.25) 1px, transparent 1px);
+  background-size: 40px 40px;
+  color: #e0e0ff;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+body::after {
+  content: '';
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: rgba(0, 240, 255, 0.25);
+  box-shadow: 0 0 8px rgba(0, 240, 255, 0.4);
+  z-index: 100;
+  pointer-events: none;
+  animation: scanline 8s linear infinite;
+}
+@keyframes scanline {
+  0%   { top: 0%; }
+  100% { top: 100%; }
+}
+
+/* ── Drag overlay ──────────────────────────── */
+#drag-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  background: rgba(10, 14, 39, 0.85);
+  border: 4px solid #ff2e97;
+  box-shadow: inset 0 0 80px rgba(255, 46, 151, 0.25);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+#drag-overlay.active {
+  display: flex;
+}
+#drag-overlay .drop-text {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 2rem;
+  color: #ff2e97;
+  text-shadow: 0 0 20px #ff2e97, 0 0 40px rgba(255,46,151,0.6);
+  letter-spacing: 6px;
+}
+
+/* ── Status bar ────────────────────────────── */
+#status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.35rem 1rem;
+  font-size: 0.7rem;
+  color: #777;
+  background: #06091a;
+  border-bottom: 1px solid rgba(0, 240, 255, 0.2);
+  flex-shrink: 0;
+  font-family: inherit;
+  position: relative;
+  z-index: 2;
+}
+#status-bar .status-left,
+#status-bar .status-right {
+  display: flex; align-items: center; gap: 1rem;
+  min-width: 180px;
+}
+#status-bar .status-right { justify-content: flex-end; }
+#status-bar .dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.dot.online { background: #00f0ff; box-shadow: 0 0 6px #00f0ff, 0 0 12px rgba(0,240,255,0.4); }
+.dot.offline { background: #ff2e97; box-shadow: 0 0 6px #ff2e97, 0 0 12px rgba(255,46,151,0.4); }
+
+#neon-title {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  color: #ff2e97;
+  text-shadow:
+    0 0 5px #ff2e97,
+    0 0 10px #ff2e97,
+    0 0 20px rgba(255,46,151,0.6),
+    0 0 40px rgba(255,46,151,0.35),
+    0 0 80px rgba(255,46,151,0.15);
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  user-select: none;
+}
+#neon-title::before,
+#neon-title::after {
+  content: '';
+  display: inline-block;
+  width: 60px;
+  height: 1px;
+}
+#neon-title::before { background: linear-gradient(to left, #ff2e97, transparent); }
+#neon-title::after  { background: linear-gradient(to right, #ff2e97, transparent); }
+
+/* ── Terminal panel ────────────────────────── */
+#terminal-container {
+  flex: 1;
+  margin: 8px 12px 4px 12px;
+  background: #0a0e27;
+  border: 1px solid rgba(255, 46, 151, 0.25);
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 30px rgba(255, 46, 151, 0.05),
+    0 0 16px rgba(255, 46, 151, 0.08);
+  overflow: hidden;
+  min-height: 0;
+  position: relative;
+  z-index: 1;
+}
+#terminal-container .xterm { height: 100%; padding: 4px; }
+#terminal-container .xterm-viewport {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,46,151,0.5) transparent;
+}
+#terminal-container .xterm-viewport::-webkit-scrollbar { width: 8px; }
+#terminal-container .xterm-viewport::-webkit-scrollbar-track { background: transparent; }
+#terminal-container .xterm-viewport::-webkit-scrollbar-thumb {
+  background: rgba(255, 46, 151, 0.45);
+  border-radius: 4px;
+}
+#terminal-container .xterm-viewport::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 46, 151, 0.7);
+}
+
+/* ── Upload toast ──────────────────────────── */
+#upload-toast {
+  display: none;
+  padding: 0.35rem 1rem;
+  background: rgba(26, 26, 46, 0.9);
+  border-bottom: 1px solid rgba(0, 240, 255, 0.3);
+  font-size: 0.72rem;
+  color: #00f0ff;
+  font-family: inherit;
+  text-align: center;
+  flex-shrink: 0;
+}
+#upload-toast .progress-bar {
+  display: inline-block;
+  width: 200px;
+  height: 4px;
+  background: #1a1a2e;
+  border-radius: 2px;
+  vertical-align: middle;
+  margin-left: 8px;
+  overflow: hidden;
+}
+#upload-toast .progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #ff2e97, #00f0ff);
+  width: 0%;
+  transition: width 0.2s;
+  border-radius: 2px;
+}
+
+/* ── Input area ────────────────────────────── */
+#input-area {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.7rem 1rem;
+  background: #080c1f;
+  border-top: 1px solid rgba(255, 46, 151, 0.35);
+  box-shadow: 0 -2px 16px rgba(255, 46, 151, 0.08);
+  flex-shrink: 0;
+  font-family: inherit;
+  position: relative;
+  z-index: 2;
+}
+#attach-btn {
+  width: 36px; height: 36px;
+  min-width: 36px;
+  border-radius: 50%;
+  border: 1.5px solid #ff2e97;
+  background: transparent;
+  color: #ff2e97;
+  font-size: 1rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.25s, box-shadow 0.25s, transform 0.15s;
+  font-family: inherit;
+  line-height: 1;
+  padding: 0;
+}
+#attach-btn:hover {
+  background: rgba(255, 46, 151, 0.12);
+  box-shadow: 0 0 16px rgba(255, 46, 151, 0.4);
+  transform: scale(1.08);
+}
+#attach-btn:active { transform: scale(0.95); }
+#file-input { display: none; }
+
+#input {
+  flex: 1;
+  background: #111133;
+  color: #e0e0ff;
+  border: 2px solid rgba(255, 46, 151, 0.3);
+  border-radius: 6px;
+  padding: 0.55rem 0.75rem;
+  font-family: inherit;
+  font-size: 0.9rem;
+  resize: none;
+  min-height: 42px;
+  max-height: 140px;
+  outline: none;
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+#input:focus {
+  animation: border-flow 3s linear infinite;
+  box-shadow: 0 0 14px rgba(255, 46, 151, 0.4), inset 0 0 10px rgba(255, 46, 151, 0.06);
+}
+@keyframes border-flow {
+  0%   { border-color: #ff2e97; }
+  25%  { border-color: #b829ff; }
+  50%  { border-color: #00f0ff; }
+  75%  { border-color: #b829ff; }
+  100% { border-color: #ff2e97; }
+}
+#input::placeholder { color: #555; }
+
+#send {
+  background: linear-gradient(135deg, #ff2e97, #b829ff);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 0.55rem 1.4rem;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: box-shadow 0.25s ease, transform 0.15s ease;
+}
+#send:hover {
+  box-shadow: 0 0 22px rgba(255, 46, 151, 0.6), 0 0 44px rgba(184, 41, 255, 0.3);
+  transform: translateY(-1px);
+}
+#send:active { transform: scale(0.97); }
+
+/* ── Character & speech bubble ─────────────── */
+#character-wrap {
+  position: fixed;
+  bottom: 0;
+  right: 0;
+  height: var(--char-height);
+  z-index: 5;
+  pointer-events: none;
+  background: none;
+}
+#character-img {
+  height: 100%;
+  width: auto;
+  display: block;
+  animation: breathe 2.5s ease-in-out infinite, glow-pulse 2.5s ease-in-out infinite;
+  filter:
+    drop-shadow(0 0 3px #00f0ff)
+    drop-shadow(0 0 8px #00f0ff)
+    drop-shadow(0 0 20px rgba(0, 240, 255, 0.6))
+    drop-shadow(0 0 35px rgba(255, 46, 151, 0.4));
+}
+@keyframes breathe {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-8px); }
+}
+@keyframes glow-pulse {
+  0%, 100% {
+    filter:
+      drop-shadow(0 0 3px #00f0ff)
+      drop-shadow(0 0 8px #00f0ff)
+      drop-shadow(0 0 20px rgba(0, 240, 255, 0.6))
+      drop-shadow(0 0 35px rgba(255, 46, 151, 0.4));
+  }
+  50% {
+    filter:
+      drop-shadow(0 0 3px #00f0ff)
+      drop-shadow(0 0 8px #00f0ff)
+      drop-shadow(0 0 20px rgba(0, 240, 255, 0.6))
+      drop-shadow(0 0 35px rgba(255, 46, 151, 0.62));
+  }
+}
+
+/* Neon strip */
+#neon-strip {
+  position: absolute;
+  left: -1px;
+  top: 8%;
+  bottom: 12%;
+  width: 6px;
+  background: linear-gradient(to bottom,
+    transparent 0%, #ff2e97 15%, #00f0ff 45%,
+    #b829ff 55%, #ff2e97 85%, transparent 100%);
+  box-shadow: 0 0 15px #ff2e97, 0 0 30px rgba(255, 46, 151, 0.5);
+  border-radius: 3px;
+  z-index: 6;
+}
+#neon-strip::before,
+#neon-strip::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 10px; height: 10px;
+  background: #ff2e97;
+  border-radius: 50%;
+  box-shadow: 0 0 12px #ff2e97, 0 0 24px rgba(255, 46, 151, 0.6);
+}
+#neon-strip::before { top: -5px; }
+#neon-strip::after  { bottom: -5px; }
+
+/* Speech bubble — fixed, floating above character */
+#speech-bubble {
+  position: fixed;
+  bottom: calc(var(--char-height) + 52px);
+  right: calc(var(--char-height) * 0.3 + 10px);
+  background: rgba(26, 26, 46, 0.88);
+  border: 1px solid #ff2e97;
+  border-radius: 10px;
+  padding: 0.45rem 1rem;
+  color: #e0e0ff;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 13px;
+  white-space: nowrap;
+  box-shadow: 0 0 18px rgba(255, 46, 151, 0.3), 0 0 36px rgba(255, 46, 151, 0.1);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+  max-width: 240px;
+  text-align: center;
+  z-index: 10;
+}
+#speech-bubble.visible { opacity: 1; transition: opacity 0.5s ease; }
+
+/* Triangle pointing down at character */
+#speech-bubble::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  right: 28px;
+  border-left: 10px solid transparent;
+  border-right: 10px solid transparent;
+  border-top: 10px solid rgba(26, 26, 46, 0.88);
+}
+
+/* Connecting dots below triangle → toward character head */
+#speech-bubble::before {
+  content: '';
+  position: absolute;
+  top: calc(100% + 14px);
+  right: 31px;
+  width: 4px; height: 4px;
+  background: #ff2e97;
+  border-radius: 50%;
+  box-shadow:
+    0 7px  0 0 rgba(255, 46, 151, 0.7),
+    0 15px 0 0 rgba(255, 46, 151, 0.45),
+    0 24px 0 0 rgba(255, 46, 151, 0.2);
+}
+
+/* ── Decorative text column ────────────────── */
+#deco-column {
+  position: absolute;
+  left: -56px;
+  top: 18%;
+  bottom: 22%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  z-index: 4;
+  pointer-events: none;
+  animation: deco-flicker 3s ease-in-out infinite;
+}
+@keyframes deco-flicker {
+  0%, 100% { opacity: 0.4; }
+  50%      { opacity: 0.75; }
+}
+.deco-line {
+  font-family: 'Orbitron', 'Share Tech Mono', monospace;
+  font-size: 11px;
+  line-height: 2;
+  letter-spacing: 2px;
+  text-shadow: 0 0 6px rgba(0, 240, 255, 0.4);
+  text-align: left;
+  white-space: nowrap;
+  color: #00f0ff;
+}
+.deco-line:nth-child(odd)  { color: #00f0ff; }
+.deco-line:nth-child(even) { color: #ff2e97; text-shadow: 0 0 6px rgba(255,46,151,0.4); }
+
+/* ── Responsive ────────────────────────────── */
+@media (max-width: 1200px) {
+  :root                     { --char-height: 40vh; }
+  #speech-bubble            { font-size: 11px; padding: 0.35rem 0.7rem;
+                               bottom: calc(var(--char-height) + 42px);
+                               right: calc(var(--char-height) * 0.25 + 8px); }
+  #speech-bubble::before    { right: 25px; }
+  #speech-bubble::after     { right: 22px; }
+  #neon-title               { font-size: 16px; letter-spacing: 2px; }
+  #neon-title::before,
+  #neon-title::after        { width: 30px; }
+  #deco-column              { left: -44px; }
+  .deco-line                { font-size: 9px; letter-spacing: 1px; }
+}
+</style>
+</head>
+<body>
+
+<div id="drag-overlay"><span class="drop-text">释放以上传</span></div>
+
+<div id="status-bar">
+  <span class="status-left">
+    <span><span class="dot" id="status-dot"></span><span id="status-text">Connecting...</span></span>
+  </span>
+  <span id="neon-title">CLAUDE TERMINAL</span>
+  <span class="status-right">
+    <span id="cwd-display"></span>
+    <span id="model-display"></span>
+  </span>
+</div>
+
+<div id="terminal-container"></div>
+
+<div id="upload-toast">
+  <span id="upload-toast-msg"></span>
+  <span class="progress-bar"><span class="progress-fill" id="upload-progress-fill"></span></span>
+</div>
+
+<div id="input-area">
+  <button id="attach-btn" title="上传文件">📎</button>
+  <input type="file" id="file-input" multiple>
+  <textarea id="input" rows="2" placeholder="输入消息... Enter 发送, Shift+Enter 换行"></textarea>
+  <button id="send">发送</button>
+</div>
+
+<!-- Speech bubble (outside character-wrap, floats above) -->
+<div id="speech-bubble">让我看看...</div>
+
+<!-- Character + deco -->
+<div id="character-wrap">
+  <div id="neon-strip"></div>
+  <div id="deco-column">
+    <span class="deco-line">ミク</span>
+    <span class="deco-line deco-binary">01001</span>
+    <span class="deco-line">SYS://OK</span>
+    <span class="deco-line">v2.1.4</span>
+    <span class="deco-line">████░░</span>
+    <span class="deco-line">ONLINE</span>
+    <span class="deco-line deco-binary">10110</span>
+    <span class="deco-line">ハツネ</span>
+  </div>
+  <img id="character-img" src="/character.png" alt="character">
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5/lib/xterm.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10/lib/addon-fit.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-web-links@0.11/lib/addon-web-links.min.js"></script>
+
+<script>
+// ── Elements ──────────────────────────────────
+const container   = document.getElementById('terminal-container');
+const input       = document.getElementById('input');
+const sendBtn     = document.getElementById('send');
+const attachBtn   = document.getElementById('attach-btn');
+const fileInput   = document.getElementById('file-input');
+const dragOverlay = document.getElementById('drag-overlay');
+const uploadToast = document.getElementById('upload-toast');
+const toastMsg    = document.getElementById('upload-toast-msg');
+const progressFill = document.getElementById('upload-progress-fill');
+const statusDot   = document.getElementById('status-dot');
+const statusText  = document.getElementById('status-text');
+const cwdDisplay  = document.getElementById('cwd-display');
+const modelDisplay = document.getElementById('model-display');
+const bubble      = document.getElementById('speech-bubble');
+
+// ── xterm.js ──────────────────────────────────
+const term = new Terminal({
+  theme: {
+    background: '#0a0e27', foreground: '#e0e0ff',
+    cursor: '#ff2e97', cursorAccent: '#0a0e27',
+    selectionBackground: 'rgba(255,46,151,0.3)', selectionForeground: '#ffffff',
+    black:   '#1a1a2e',  red:     '#ff2e97',  green:   '#00f0ff',
+    yellow:  '#b829ff',  blue:    '#5af0ff',  magenta: '#ff2e97',
+    cyan:    '#00f0ff',  white:   '#e0e0ff',
+    brightBlack:   '#2a2a4e',  brightRed:     '#ff5ab3',
+    brightGreen:   '#5af0ff',  brightYellow:  '#d05aff',
+    brightBlue:    '#5af0ff',  brightMagenta: '#ff5ab3',
+    brightCyan:    '#5af0ff',  brightWhite:   '#ffffff',
+  },
+  fontSize: 14, fontFamily: '"JetBrains Mono", "Consolas", "Courier New", monospace',
+  lineHeight: 1.4, cursorBlink: true, cursorStyle: 'bar',
+  allowProposedApi: true, allowTransparency: true,
+  cols: 120, rows: 35,
+});
+term.open(container);
+
+const fitAddon = new FitAddon.FitAddon();
+const webLinksAddon = new WebLinksAddon.WebLinksAddon();
+term.loadAddon(fitAddon);
+term.loadAddon(webLinksAddon);
+
+function fitTerminal() {
+  try {
+    fitAddon.fit();
+    if (window.__ws && window.__ws.readyState === WebSocket.OPEN) {
+      window.__ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+    }
+  } catch {}
+}
+fitTerminal();
+window.addEventListener('resize', fitTerminal);
+
+// ── Speech bubble ─────────────────────────────
+let lastStdoutTime = 0;
+let bubbleInterval = null;
+let bubbleVisible = false;
+const bubbleTexts = ['让我看看...', '思考中...', '马上好...', '正在码字...', '处理中...'];
+let bubbleIdx = 0;
+
+function showBubble() {
+  lastStdoutTime = Date.now();
+  if (!bubbleVisible) {
+    bubbleVisible = true;
+    bubble.classList.add('visible');
+    bubbleIdx = 0;
+    bubble.textContent = bubbleTexts[0];
+    bubbleInterval = setInterval(() => {
+      bubbleIdx = (bubbleIdx + 1) % bubbleTexts.length;
+      bubble.textContent = bubbleTexts[bubbleIdx];
+    }, 1500);
+  }
+}
+function hideBubble() {
+  if (bubbleVisible) {
+    bubbleVisible = false;
+    bubble.classList.remove('visible');
+    clearInterval(bubbleInterval);
+    bubbleInterval = null;
+  }
+}
+setInterval(() => {
+  if (bubbleVisible && Date.now() - lastStdoutTime > 2000) hideBubble();
+}, 600);
+
+// ── Binary scramble ───────────────────────────
+const binaryEls = document.querySelectorAll('.deco-binary');
+setInterval(() => {
+  binaryEls.forEach(el => {
+    const len = el.textContent.length;
+    let s = '';
+    for (let i = 0; i < len; i++) s += Math.random() > 0.5 ? '1' : '0';
+    el.textContent = s;
+  });
+}, 2200 + Math.random() * 800);
+
+// ── WebSocket ─────────────────────────────────
+let ws = null;
+let reconnectTimer = null;
+let reconnectDelay = 1000;
+
+function setStatus(online, text) {
+  statusDot.className = 'dot ' + (online ? 'online' : 'offline');
+  statusText.textContent = text;
+}
+
+function connect() {
+  if (ws && ws.readyState !== WebSocket.CLOSED) return;
+  setStatus(false, 'Connecting...');
+  ws = new WebSocket(`ws://${location.host}`);
+  window.__ws = ws;
+
+  ws.onopen = () => {
+    setStatus(true, 'Connected');
+    reconnectDelay = 1000;
+    setTimeout(fitTerminal, 200);
+  };
+
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'stdout') {
+      term.write(msg.data);
+      showBubble();
+    } else if (msg.type === 'status') {
+      cwdDisplay.textContent = '📁 ' + msg.cwd;
+      modelDisplay.textContent = '🧠 ' + msg.model;
+      if (msg.baseUrl) modelDisplay.textContent += ' (' + msg.baseUrl + ')';
+    } else if (msg.type === 'exit') {
+      setStatus(false, 'Claude exited (code=' + msg.code + ')');
+    }
+  };
+
+  ws.onclose = () => { setStatus(false, 'Disconnected'); scheduleReconnect(); };
+  ws.onerror = () => ws.close();
+}
+
+function scheduleReconnect() {
+  if (reconnectTimer) return;
+  setStatus(false, `Reconnecting in ${Math.round(reconnectDelay/1000)}s...`);
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+    connect();
+  }, reconnectDelay);
+}
+
+// ── Input ─────────────────────────────────────
+function send() {
+  const text = input.value;
+  if (!text) return;
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  ws.send(JSON.stringify({ type: 'stdin', data: text + '\n' }));
+  input.value = '';
+}
+
+sendBtn.onclick = send;
+input.onkeydown = (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+};
+
+// ── File upload ───────────────────────────────
+attachBtn.onclick = () => fileInput.click();
+
+fileInput.onchange = () => {
+  if (fileInput.files.length > 0) uploadFiles(fileInput.files);
+};
+
+function uploadFiles(fileList) {
+  const form = new FormData();
+  for (const f of fileList) form.append('files', f);
+
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/upload');
+
+  uploadToast.style.display = 'block';
+  toastMsg.textContent = '上传中...';
+  progressFill.style.width = '0%';
+
+  xhr.upload.onprogress = (e) => {
+    if (e.lengthComputable) {
+      const pct = Math.round((e.loaded / e.total) * 100);
+      progressFill.style.width = pct + '%';
+      toastMsg.textContent = `上传中 ${pct}%`;
+    }
+  };
+
+  xhr.onload = () => {
+    uploadToast.style.display = 'none';
+    fileInput.value = '';
+
+    if (xhr.status !== 200) {
+      toastMsg.textContent = '上传失败';
+      setTimeout(() => { uploadToast.style.display = 'none'; }, 2000);
+      return;
+    }
+
+    const data = JSON.parse(xhr.responseText);
+    let insert = '';
+    for (const f of data.files) {
+      insert += `我上传了文件: ${f.path},\n`;
+    }
+    input.value = input.value ? input.value + '\n' + insert : insert;
+    input.focus();
+    input.selectionStart = input.selectionEnd = input.value.length;
+
+    // Brief success toast
+    toastMsg.textContent = `✓ 已上传 ${data.files.length} 个文件`;
+    uploadToast.style.display = 'block';
+    setTimeout(() => { uploadToast.style.display = 'none'; }, 2500);
+  };
+
+  xhr.onerror = () => {
+    uploadToast.style.display = 'none';
+    fileInput.value = '';
+  };
+
+  xhr.send(form);
+}
+
+// ── Drag & drop ───────────────────────────────
+let dragCounter = 0;
+document.addEventListener('dragenter', (e) => {
+  e.preventDefault();
+  dragCounter++;
+  if (dragCounter === 1) dragOverlay.classList.add('active');
+});
+document.addEventListener('dragleave', (e) => {
+  e.preventDefault();
+  dragCounter--;
+  if (dragCounter === 0) dragOverlay.classList.remove('active');
+});
+document.addEventListener('dragover', (e) => { e.preventDefault(); });
+document.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dragCounter = 0;
+  dragOverlay.classList.remove('active');
+  if (e.dataTransfer.files.length > 0) uploadFiles(e.dataTransfer.files);
+});
+
+// ── Start ─────────────────────────────────────
+connect();
+</script>
+</body>
+</html>
