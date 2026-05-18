@@ -19,7 +19,12 @@
       "Bash(git config *)",
       "Bash(echo \"exit: $?\")",
       "Bash(git init *)",
-      "Bash(git add *)"
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git remote *)",
+      "Bash(git push *)",
+      "Bash(curl *)",
+      "Bash(kill %1)"
     ]
   }
 }

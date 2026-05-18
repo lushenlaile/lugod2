@@ -143,8 +143,6 @@ wss.on('connection', (ws) => {
   clients.add(ws);
   console.log(`Client connected (total: ${clients.size})`);
 
-  if (ptyDead && !ptyProcess) spawnPTY();
-
   ws.send(JSON.stringify({
     type: 'status',
     cwd: WORK_DIR,
@@ -161,6 +159,9 @@ wss.on('connection', (ws) => {
     }
     if (msg.type === 'resize' && ptyProcess && !ptyDead) {
       try { ptyProcess.resize(msg.cols, msg.rows); } catch {}
+    }
+    if (msg.type === 'start_claude') {
+      spawnPTY();
     }
   });
 

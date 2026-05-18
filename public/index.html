@@ -44,6 +44,120 @@ body::after {
   100% { top: 100%; }
 }
 
+/* ── Startup overlay ──────────────────────────── */
+#startup-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(20, 10, 40, 0.7);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.5s ease;
+}
+#startup-overlay.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+#startup-top-text {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.78rem;
+  color: #00f0ff;
+  letter-spacing: 4px;
+  margin-bottom: 28px;
+  text-shadow: 0 0 10px rgba(0,240,255,0.5);
+  animation: text-pulse 2s ease-in-out infinite;
+}
+@keyframes text-pulse {
+  0%, 100% { opacity: 0.6; }
+  50%      { opacity: 1; }
+}
+#startup-btn-wrap {
+  position: relative;
+  width: 210px;
+  height: 210px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#startup-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    rgba(255,46,151,0.15) 0deg,
+    rgba(255,46,151,0.35) 60deg,
+    rgba(0,240,255,0.2) 120deg,
+    rgba(255,46,151,0.05) 180deg,
+    rgba(0,240,255,0.2) 240deg,
+    rgba(255,46,151,0.35) 300deg,
+    rgba(255,46,151,0.15) 360deg
+  );
+  animation: ring-spin 4s linear infinite;
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 4px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 4px));
+}
+@keyframes ring-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+#startup-btn {
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 45% 40%, #3a1a70, #1a0840);
+  border: 4px solid #ff2e97;
+  color: #fff;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 2px;
+  cursor: pointer;
+  z-index: 2;
+  box-shadow:
+    0 0 18px rgba(255,46,151,0.45),
+    0 0 40px rgba(255,46,151,0.25),
+    0 0 70px rgba(0,240,255,0.18),
+    0 0 100px rgba(184,41,255,0.12),
+    inset 0 0 30px rgba(255,46,151,0.08);
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  position: relative;
+}
+#startup-btn:hover {
+  transform: scale(1.05);
+  box-shadow:
+    0 0 28px rgba(255,46,151,0.65),
+    0 0 55px rgba(255,46,151,0.38),
+    0 0 90px rgba(0,240,255,0.28),
+    0 0 130px rgba(184,41,255,0.18),
+    inset 0 0 50px rgba(255,46,151,0.12);
+}
+#startup-btn:active {
+  transform: scale(0.95);
+  transition: transform 0.1s ease;
+}
+#startup-btn.pressed {
+  animation: btn-press 0.4s ease forwards;
+  pointer-events: none;
+}
+@keyframes btn-press {
+  0%   { transform: scale(1); opacity: 1; }
+  50%  { transform: scale(1.08); opacity: 0.8; }
+  100% { transform: scale(0); opacity: 0; }
+}
+#startup-version {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.68rem;
+  color: rgba(255,46,151,0.6);
+  letter-spacing: 2px;
+  margin-top: 24px;
+  text-shadow: 0 0 6px rgba(255,46,151,0.3);
+}
+
 /* ── Drag overlay ──────────────────────────── */
 #drag-overlay {
   position: fixed;
@@ -76,12 +190,14 @@ body::after {
   padding: 0.35rem 1rem;
   font-size: 0.7rem;
   color: #777;
-  background: #06091a;
+  background: rgba(10,14,39,0.7);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid rgba(0, 240, 255, 0.2);
   flex-shrink: 0;
   font-family: inherit;
   position: relative;
-  z-index: 2;
+  z-index: 20;
 }
 #status-bar .status-left,
 #status-bar .status-right {
@@ -139,7 +255,7 @@ body::after {
   overflow: hidden;
   min-height: 0;
   position: relative;
-  z-index: 1;
+  z-index: 5;
 }
 #terminal-container .xterm { height: 100%; padding: 4px; }
 #terminal-container .xterm-viewport {
@@ -192,13 +308,23 @@ body::after {
   align-items: center;
   gap: 0.6rem;
   padding: 0.7rem 1rem;
-  background: #080c1f;
+  background: rgba(10,14,39,0.6);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-top: 1px solid rgba(255, 46, 151, 0.35);
-  box-shadow: 0 -2px 16px rgba(255, 46, 151, 0.08);
+  box-shadow: 0 -2px 16px rgba(255, 46, 151, 0.08), 0 1px 0 0 rgba(0,240,255,0.25);
   flex-shrink: 0;
   font-family: inherit;
   position: relative;
-  z-index: 2;
+  z-index: 15;
+}
+#input-area::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 1px;
+  background: #00f0ff;
+  box-shadow: 0 0 6px rgba(0,240,255,0.5), 0 0 14px rgba(0,240,255,0.2);
 }
 #attach-btn {
   width: 36px; height: 36px;
@@ -278,7 +404,7 @@ body::after {
   bottom: 0;
   right: 0;
   height: var(--char-height);
-  z-index: 5;
+  z-index: 16;
   pointer-events: none;
   background: none;
 }
@@ -286,7 +412,11 @@ body::after {
   height: 100%;
   width: auto;
   display: block;
+  position: relative;
+  z-index: 2;
   animation: breathe 2.5s ease-in-out infinite, glow-pulse 2.5s ease-in-out infinite;
+  mask-image: linear-gradient(to top, transparent 0%, black 40px, black 100%);
+  -webkit-mask-image: linear-gradient(to top, transparent 0%, black 40px, black 100%);
   filter:
     drop-shadow(0 0 3px #00f0ff)
     drop-shadow(0 0 8px #00f0ff)
@@ -326,7 +456,7 @@ body::after {
     #b829ff 55%, #ff2e97 85%, transparent 100%);
   box-shadow: 0 0 15px #ff2e97, 0 0 30px rgba(255, 46, 151, 0.5);
   border-radius: 3px;
-  z-index: 6;
+  z-index: 3;
 }
 #neon-strip::before,
 #neon-strip::after {
@@ -361,7 +491,7 @@ body::after {
   pointer-events: none;
   max-width: 240px;
   text-align: center;
-  z-index: 10;
+  z-index: 17;
 }
 #speech-bubble.visible { opacity: 1; transition: opacity 0.5s ease; }
 
@@ -400,7 +530,7 @@ body::after {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  z-index: 4;
+  z-index: 1;
   pointer-events: none;
   animation: deco-flicker 3s ease-in-out infinite;
 }
@@ -438,6 +568,16 @@ body::after {
 </style>
 </head>
 <body>
+
+<!-- Startup overlay -->
+<div id="startup-overlay">
+  <div id="startup-top-text">SYSTEM READY · CLICK TO INITIALIZE</div>
+  <div id="startup-btn-wrap">
+    <div id="startup-ring"></div>
+    <button id="startup-btn">▶ START CLAUDE</button>
+  </div>
+  <div id="startup-version">DEEPSEEK NEURAL CORE v2.1.4</div>
+</div>
 
 <div id="drag-overlay"><span class="drop-text">释放以上传</span></div>
 
@@ -505,6 +645,41 @@ const statusText  = document.getElementById('status-text');
 const cwdDisplay  = document.getElementById('cwd-display');
 const modelDisplay = document.getElementById('model-display');
 const bubble      = document.getElementById('speech-bubble');
+const startupOverlay = document.getElementById('startup-overlay');
+const startupBtn    = document.getElementById('startup-btn');
+const startupTop    = document.getElementById('startup-top-text');
+
+// ── Startup overlay ────────────────────────────
+let claudeStarted = false;
+
+startupBtn.addEventListener('click', () => {
+  startupBtn.classList.add('pressed');
+  startupTop.textContent = 'INITIALIZING NEURAL LINK...';
+  bubble.textContent = '启动中...';
+  bubble.classList.add('visible');
+  lastStdoutTime = Date.now();
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'start_claude' }));
+  }
+  // After animation, hide overlay
+  setTimeout(() => {
+    startupOverlay.classList.add('hidden');
+  }, 400);
+  // After full fade, clean up
+  setTimeout(() => {
+    startupBtn.classList.remove('pressed');
+    startupBtn.textContent = '▶ RESTART CLAUDE';
+    startupTop.textContent = 'SYSTEM READY · CLICK TO INITIALIZE';
+    claudeStarted = true;
+  }, 900);
+});
+
+function showStartupOverlay() {
+  startupBtn.textContent = claudeStarted ? '▶ RESTART CLAUDE' : '▶ START CLAUDE';
+  startupOverlay.classList.remove('hidden');
+  startupBtn.classList.remove('pressed');
+  hideBubble();
+}
 
 // ── xterm.js ──────────────────────────────────
 const term = new Terminal({
@@ -619,6 +794,7 @@ function connect() {
       if (msg.baseUrl) modelDisplay.textContent += ' (' + msg.baseUrl + ')';
     } else if (msg.type === 'exit') {
       setStatus(false, 'Claude exited (code=' + msg.code + ')');
+      showStartupOverlay();
     }
   };
 
