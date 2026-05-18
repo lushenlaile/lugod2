@@ -3,7 +3,7 @@ const http = require('http');
 const { WebSocketServer } = require('ws');
 const pty = require('@lydell/node-pty');
 const multer = require('multer');
-const { execSync } = require('child_process');
+const { execSync, spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 
@@ -93,9 +93,224 @@ function broadcast(msg) {
   }
 }
 
+// ── Chat message extraction ─────────────────
+function stripAllEscapes(str) {
+  // OSC sequences: ESC ] ... (BEL or ESC\)
+  str = str.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '');
+  // CSI sequences: ESC [ ... letter
+  str = str.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '');
+  // Other escape sequences
+  str = str.replace(/\x1b[()][0-2]|\x1b\]0;|\x1b\\/g, '');
+  return str;
+}
+
+// Box-drawing chars: lines that START with these are TUI frame content
+const BOX_LEAD = /^[\s]*[╭╮╯╰─━│┃┏┓┗┛┣┫┳┻╋┌┐└┘├┤┬┴┼]/;
+const PURE_BOX = /^[\s│╭╮╯╰─━┃┏┓┗┛┣┫┳┻╋┌┐└┘├┤┬┴┼╴╵╶╷╸╹╺╻╼╽╾╿]+$/;
+const STATUS_RE = /\b(thinking\.{2,}|Crunched|Brewed|Cooked|bypass.permissions|shift\+tab|esc to interrupt|for shortcuts|max[·.\s]|effort)\b/i;
+const TOOL_START = /^\s*\*\s+(Running|Reading|Writing|Executing|Browsing|Searching|Fetching|Calling|Using)/;
+const WELCOME_RE = /\b(Welcome|Tips for getting started|What.s new|release.notes|Quick start|Getting started)\b/i;
+
+let chatMsgActive = false;
+let lineBuffer = '';
+let echoSuppressUntil = 0;
+let inFrameBlock = false;
+let chatMsgCount = 0;
+const recentHashes = [];
+const MAX_HASHES = 30;
+
+function hashStr(s) { return s.length + ':' + s.slice(0, 40); }
+
+function processForChat(data) {
+  if (Date.now() < echoSuppressUntil) { console.log('[CHAT] echo suppress skip'); return; }
+  const clean = stripAllEscapes(data);
+  lineBuffer += clean;
+  const lines = lineBuffer.split('\n');
+  lineBuffer = lines.pop();
+
+  let delta = '';
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      if (inFrameBlock) { inFrameBlock = false; console.log('[DROP] frame block end (empty line)'); }
+      continue;
+    }
+
+    // Frame block: lines starting with box-drawing chars
+    if (BOX_LEAD.test(trimmed)) {
+      if (!inFrameBlock) {
+        inFrameBlock = true;
+        console.log('[DROP] frame block start:', trimmed.substring(0, 60));
+      }
+      console.log('[DROP] frame line:', trimmed.substring(0, 60));
+      continue;
+    }
+
+    // If we're inside a frame, keep skipping
+    if (inFrameBlock) {
+      console.log('[DROP] inside frame:', trimmed.substring(0, 60));
+      continue;
+    }
+
+    // Pure box line (edge case)
+    if (PURE_BOX.test(trimmed)) {
+      console.log('[DROP] pure box:', trimmed.substring(0, 60));
+      continue;
+    }
+
+    // Welcome banner content (only at session start)
+    if (chatMsgCount === 0 && WELCOME_RE.test(trimmed)) {
+      console.log('[DROP] welcome:', trimmed.substring(0, 60));
+      continue;
+    }
+
+    // Status line
+    if (STATUS_RE.test(trimmed)) {
+      console.log('[DROP] status:', trimmed.substring(0, 60));
+      continue;
+    }
+
+    // Tool call block — skip the header line and enter tool-block mode
+    if (TOOL_START.test(trimmed)) {
+      inFrameBlock = true;
+      console.log('[DROP] tool call:', trimmed.substring(0, 60));
+      continue;
+    }
+
+    // Clean content — keep it
+    console.log('[KEEP]', trimmed.substring(0, 80));
+    if (!chatMsgActive) { chatMsgActive = true; chatMsgCount++; }
+    delta += (delta ? '\n' : '') + trimmed;
+  }
+
+  if (delta) {
+    const h = hashStr(delta);
+    if (!recentHashes.includes(h)) {
+      recentHashes.push(h);
+      if (recentHashes.length > MAX_HASHES) recentHashes.shift();
+      broadcast({ type: 'chat_message_delta', content: delta });
+    } else {
+      console.log('[CHAT] duplicate suppressed');
+    }
+  }
+}
+
+function endChatMessage() {
+  if (chatMsgActive) {
+    chatMsgActive = false;
+    lineBuffer = '';
+    inFrameBlock = false;
+    recentHashes.length = 0;
+    broadcast({ type: 'chat_message_end' });
+  }
+}
+
+// Reset chat state when new session starts
+function resetChatState() {
+  chatMsgActive = false;
+  lineBuffer = '';
+  inFrameBlock = false;
+  chatMsgCount = 0;
+  recentHashes.length = 0;
+  chatSessionId = null;
+}
+
+// ── Claude print (clean JSON output for chat) ──
+let chatSessionId = null;
+
+function getChatSessionId() {
+  if (!chatSessionId) {
+    chatSessionId = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+      const r = Math.random() * 16 | 0;
+      return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+    });
+    console.log('[CHAT] new session:', chatSessionId);
+  }
+  return chatSessionId;
+}
+
+function callClaudePrint(userMessage) {
+  return new Promise((resolve) => {
+    const sessionId = getChatSessionId();
+    const args = [
+      '--print',
+      '--output-format', 'stream-json',
+      '--input-format', 'stream-json',
+      '--session-id', sessionId,
+      '--include-partial-messages',
+      '--verbose',
+      '--permission-mode', 'bypassPermissions',
+    ];
+
+    console.log('[CHAT] print spawn:', userMessage.substring(0, 60));
+
+    const child = spawn(CLAUDE_BIN, args, {
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env },
+    });
+
+    let buf = '';
+
+    child.stdout.on('data', (chunk) => {
+      buf += chunk.toString();
+      const lines = buf.split('\n');
+      buf = lines.pop();
+
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try {
+          const obj = JSON.parse(line);
+          if (obj.type === 'stream_event' &&
+              obj.event?.type === 'content_block_delta' &&
+              obj.event?.delta?.type === 'text_delta' &&
+              obj.event?.delta?.text) {
+            broadcast({ type: 'chat_message_delta', content: obj.event.delta.text });
+          }
+        } catch {}
+      }
+    });
+
+    child.on('close', (code) => {
+      console.log('[CHAT] print exit:', code);
+      if (buf.trim()) {
+        try {
+          const obj = JSON.parse(buf.trim());
+          if (obj.type === 'stream_event' &&
+              obj.event?.type === 'content_block_delta' &&
+              obj.event?.delta?.type === 'text_delta' &&
+              obj.event?.delta?.text) {
+            broadcast({ type: 'chat_message_delta', content: obj.event.delta.text });
+          }
+        } catch {}
+      }
+      broadcast({ type: 'chat_message_end' });
+      resolve();
+    });
+
+    child.stderr.on('data', (d) => {
+      console.error('[CHAT] stderr:', d.toString().substring(0, 200));
+    });
+
+    child.on('error', (err) => {
+      console.error('[CHAT] spawn error:', err.message);
+      broadcast({ type: 'chat_message_end' });
+      resolve();
+    });
+
+    const input = JSON.stringify({
+      type: 'user',
+      message: { role: 'user', content: [{ type: 'text', text: userMessage }] }
+    }) + '\n';
+    child.stdin.write(input);
+    child.stdin.end();
+  });
+}
+
 function spawnPTY() {
   if (ptyProcess && !ptyDead) return;
 
+  resetChatState();
   try {
     // Env with UTF-8 encoding forced
     const env = { ...process.env };
@@ -114,11 +329,12 @@ function spawnPTY() {
     console.log(`PTY spawned (cwd: ${WORK_DIR})`);
 
     ptyProcess.onData((data) => {
-      broadcast({ type: 'stdout', data });
+      broadcast({ type: 'terminal_chunk', data });
     });
 
     ptyProcess.onExit(({ exitCode, signal }) => {
       console.log(`PTY exited (code=${exitCode}, signal=${signal})`);
+      endChatMessage();
       ptyDead = true;
       ptyProcess = null;
       broadcast({ type: 'exit', code: exitCode });
@@ -154,8 +370,16 @@ wss.on('connection', (ws) => {
   ws.on('message', (raw) => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
-    if (msg.type === 'stdin' && ptyProcess && !ptyDead) {
-      ptyProcess.write(msg.data.replace(/\n/g, '\r\n'));
+    if (msg.type === 'stdin') {
+      const userText = msg.data.replace(/\r?\n/g, '').trim();
+      if (userText) {
+        endChatMessage();
+        broadcast({ type: 'chat_message', role: 'user', content: userText });
+        callClaudePrint(userText).catch(err => console.error('[CHAT] print error:', err.message));
+      }
+      if (ptyProcess && !ptyDead) {
+        ptyProcess.write(msg.data.replace(/\n/g, '\r\n'));
+      }
     }
     if (msg.type === 'resize' && ptyProcess && !ptyDead) {
       try { ptyProcess.resize(msg.cols, msg.rows); } catch {}

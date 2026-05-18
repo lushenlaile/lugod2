@@ -25,7 +25,12 @@
       "Bash(git push *)",
       "Bash(curl *)",
       "Bash(kill %1)",
-      "Bash(pkill -f \"node server.js\")"
+      "Bash(pkill -f \"node server.js\")",
+      "Bash(awk '{print $5}')",
+      "Read(//tmp/**)",
+      "Bash(claude -p --output-format stream-json --input-format stream-json --include-partial-messages --dangerously-skip-permissions --no-session-persistence)",
+      "Bash(claude -p --output-format stream-json --input-format stream-json --include-partial-messages --permission-mode bypassPermissions)",
+      "Bash(claude -p --output-format stream-json --input-format stream-json --include-partial-messages --verbose --permission-mode bypassPermissions)"
     ]
   }
 }
