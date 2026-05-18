@@ -230,6 +230,19 @@ function getChatSessionId() {
   return chatSessionId;
 }
 
+function sendChatText(text) {
+  if (!text) return;
+  broadcast({ type: 'chat_message_delta', content: text });
+}
+
+function extractTextFromAssistant(obj) {
+  if (obj.type !== 'assistant' || !obj.message?.content) return '';
+  return obj.message.content
+    .filter(c => c.type === 'text' && c.text)
+    .map(c => c.text)
+    .join('');
+}
+
 function callClaudePrint(userMessage) {
   return new Promise((resolve) => {
     const sessionId = getChatSessionId();
@@ -251,39 +264,51 @@ function callClaudePrint(userMessage) {
     });
 
     let buf = '';
+    let textSent = false;
+
+    function processLine(line) {
+      let obj;
+      try { obj = JSON.parse(line); } catch { return; }
+
+      // Path 1: streaming text_delta chunks
+      if (obj.type === 'stream_event' &&
+          obj.event?.type === 'content_block_delta' &&
+          obj.event?.delta?.type === 'text_delta' &&
+          obj.event?.delta?.text) {
+        sendChatText(obj.event.delta.text);
+        textSent = true;
+        return;
+      }
+
+      // Path 2: complete assistant text block (catch what deltas missed)
+      if (obj.type === 'assistant') {
+        const text = extractTextFromAssistant(obj);
+        if (text && !textSent) {
+          sendChatText(text);
+          textSent = true;
+        }
+        return;
+      }
+
+      // Path 3: result fallback (last resort for tool-only turns)
+      if (obj.type === 'result' && !textSent && obj.result) {
+        sendChatText(obj.result);
+        textSent = true;
+      }
+    }
 
     child.stdout.on('data', (chunk) => {
       buf += chunk.toString();
       const lines = buf.split('\n');
       buf = lines.pop();
-
       for (const line of lines) {
-        if (!line.trim()) continue;
-        try {
-          const obj = JSON.parse(line);
-          if (obj.type === 'stream_event' &&
-              obj.event?.type === 'content_block_delta' &&
-              obj.event?.delta?.type === 'text_delta' &&
-              obj.event?.delta?.text) {
-            broadcast({ type: 'chat_message_delta', content: obj.event.delta.text });
-          }
-        } catch {}
+        if (line.trim()) processLine(line);
       }
     });
 
     child.on('close', (code) => {
       console.log('[CHAT] print exit:', code);
-      if (buf.trim()) {
-        try {
-          const obj = JSON.parse(buf.trim());
-          if (obj.type === 'stream_event' &&
-              obj.event?.type === 'content_block_delta' &&
-              obj.event?.delta?.type === 'text_delta' &&
-              obj.event?.delta?.text) {
-            broadcast({ type: 'chat_message_delta', content: obj.event.delta.text });
-          }
-        } catch {}
-      }
+      if (buf.trim()) processLine(buf.trim());
       broadcast({ type: 'chat_message_end' });
       resolve();
     });
