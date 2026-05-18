@@ -12,6 +12,7 @@
 /* ── Grid background + scanline ────────────── */
 :root {
   --char-height: min(60vh, 700px);
+  --char-width: 380px;
 }
 body {
   font-family: 'JetBrains Mono', 'Consolas', 'Courier New', monospace;
@@ -245,7 +246,7 @@ body::after {
 /* ── Terminal panel ────────────────────────── */
 #terminal-container {
   flex: 1;
-  margin: 8px 12px 4px 12px;
+  margin: 8px calc(var(--char-width) + 12px) 4px 12px;
   background: #0a0e27;
   border: 1px solid rgba(255, 46, 151, 0.25);
   border-radius: 4px;
@@ -276,6 +277,7 @@ body::after {
 #upload-toast {
   display: none;
   padding: 0.35rem 1rem;
+  margin-right: var(--char-width);
   background: rgba(26, 26, 46, 0.9);
   border-bottom: 1px solid rgba(0, 240, 255, 0.3);
   font-size: 0.72rem;
@@ -308,6 +310,7 @@ body::after {
   align-items: center;
   gap: 0.6rem;
   padding: 0.7rem 1rem;
+  margin-right: var(--char-width);
   background: rgba(10,14,39,0.6);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -401,9 +404,11 @@ body::after {
 /* ── Character & speech bubble ─────────────── */
 #character-wrap {
   position: fixed;
-  bottom: 0;
+  top: 50%;
   right: 0;
+  transform: translateY(-50%);
   height: var(--char-height);
+  max-height: calc(100vh - 120px);
   z-index: 16;
   pointer-events: none;
   background: none;
@@ -415,8 +420,8 @@ body::after {
   position: relative;
   z-index: 2;
   animation: breathe 2.5s ease-in-out infinite, glow-pulse 2.5s ease-in-out infinite;
-  mask-image: linear-gradient(to top, transparent 0%, black 40px, black 100%);
-  -webkit-mask-image: linear-gradient(to top, transparent 0%, black 40px, black 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, black 30px, black calc(100% - 30px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 30px, black calc(100% - 30px), transparent 100%);
   filter:
     drop-shadow(0 0 3px #00f0ff)
     drop-shadow(0 0 8px #00f0ff)
@@ -425,7 +430,7 @@ body::after {
 }
 @keyframes breathe {
   0%, 100% { transform: translateY(0); }
-  50%      { transform: translateY(-8px); }
+  50%      { transform: translateY(-5px); }
 }
 @keyframes glow-pulse {
   0%, 100% {
@@ -442,6 +447,63 @@ body::after {
       drop-shadow(0 0 20px rgba(0, 240, 255, 0.6))
       drop-shadow(0 0 35px rgba(255, 46, 151, 0.62));
   }
+}
+
+/* ── Orbit rings ─────────────────────────────── */
+.orbit-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  pointer-events: none;
+}
+.orbit-text {
+  position: absolute;
+  white-space: nowrap;
+  font-family: 'Share Tech Mono', monospace;
+}
+/* Orbit 1: large, cyan, clockwise, 30s, 600x400 ellipse */
+.orbit-1 {
+  animation: orbit-1-spin 30s linear infinite;
+}
+.orbit-1 .orbit-text {
+  font-size: 14px;
+  color: #00f0ff;
+  opacity: 0.4;
+  text-shadow: 0 0 6px #00f0ff, 0 0 12px rgba(0,240,255,0.3);
+  left: 200px;
+  top: 0;
+  transform: translate(-50%, -50%);
+  animation: orbit-1-text 30s linear infinite;
+}
+@keyframes orbit-1-spin {
+  from { transform: rotate(0deg) scaleX(1.5); }
+  to   { transform: rotate(360deg) scaleX(1.5); }
+}
+@keyframes orbit-1-text {
+  from { transform: translate(-50%, -50%) rotate(0deg) scaleX(0.667); }
+  to   { transform: translate(-50%, -50%) rotate(-360deg) scaleX(0.667); }
+}
+/* Orbit 2: smaller, pink, counter-clockwise, 22s, 400x280 ellipse */
+.orbit-2 {
+  animation: orbit-2-spin 22s linear infinite;
+}
+.orbit-2 .orbit-text {
+  font-size: 13px;
+  color: #ff2e97;
+  opacity: 0.5;
+  text-shadow: 0 0 6px #ff2e97, 0 0 12px rgba(255,46,151,0.3);
+  left: 140px;
+  top: 0;
+  transform: translate(-50%, -50%);
+  animation: orbit-2-text 22s linear infinite;
+}
+@keyframes orbit-2-spin {
+  from { transform: rotate(0deg) scaleX(1.43); }
+  to   { transform: rotate(-360deg) scaleX(1.43); }
+}
+@keyframes orbit-2-text {
+  from { transform: translate(-50%, -50%) rotate(0deg) scaleX(0.7); }
+  to   { transform: translate(-50%, -50%) rotate(360deg) scaleX(0.7); }
 }
 
 /* Neon strip */
@@ -472,10 +534,69 @@ body::after {
 #neon-strip::before { top: -5px; }
 #neon-strip::after  { bottom: -5px; }
 
+/* ── Char status panel ────────────────────────── */
+#char-status-panel {
+  position: absolute;
+  top: -28px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(30, 15, 50, 0.7);
+  border: 1px solid rgba(0, 240, 255, 0.35);
+  border-radius: 4px;
+  padding: 3px 12px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  color: #00f0ff;
+  white-space: nowrap;
+  letter-spacing: 1px;
+  text-shadow: 0 0 4px rgba(0,240,255,0.4);
+  box-shadow: 0 0 10px rgba(0,240,255,0.1), inset 0 0 8px rgba(0,240,255,0.05);
+  pointer-events: none;
+  z-index: 5;
+  animation: status-blink 3s ease-in-out infinite;
+}
+@keyframes status-blink {
+  0%, 100% { opacity: 0.7; }
+  50%      { opacity: 1; }
+}
+
+/* ── Audio bars ───────────────────────────────── */
+#char-audio-bars {
+  position: absolute;
+  bottom: -20px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+  height: 24px;
+  pointer-events: none;
+  z-index: 5;
+}
+.audio-bar {
+  display: block;
+  width: 5px;
+  border-radius: 2px;
+  animation: bar-bounce 0.8s ease-in-out infinite alternate;
+}
+.audio-bar:nth-child(odd)  { background: #00f0ff; box-shadow: 0 0 4px rgba(0,240,255,0.5); }
+.audio-bar:nth-child(even) { background: #ff2e97; box-shadow: 0 0 4px rgba(255,46,151,0.5); }
+.audio-bar:nth-child(1) { height: 10px; animation-delay: 0s; }
+.audio-bar:nth-child(2) { height: 18px; animation-delay: 0.12s; }
+.audio-bar:nth-child(3) { height: 8px;  animation-delay: 0.24s; }
+.audio-bar:nth-child(4) { height: 22px; animation-delay: 0.36s; }
+.audio-bar:nth-child(5) { height: 14px; animation-delay: 0.48s; }
+.audio-bar:nth-child(6) { height: 20px; animation-delay: 0.6s; }
+.audio-bar:nth-child(7) { height: 12px; animation-delay: 0.72s; }
+@keyframes bar-bounce {
+  0%   { transform: scaleY(0.5); }
+  100% { transform: scaleY(1.2); }
+}
+
 /* Speech bubble — fixed, floating above character */
 #speech-bubble {
   position: fixed;
-  bottom: calc(var(--char-height) + 52px);
+  top: calc(50% - var(--char-height) / 2 - 52px);
   right: calc(var(--char-height) * 0.3 + 10px);
   background: rgba(26, 26, 46, 0.88);
   border: 1px solid #ff2e97;
@@ -552,16 +673,28 @@ body::after {
 .deco-line:nth-child(even) { color: #ff2e97; text-shadow: 0 0 6px rgba(255,46,151,0.4); }
 
 /* ── Responsive ────────────────────────────── */
-@media (max-width: 1200px) {
-  :root                     { --char-height: 40vh; }
-  #speech-bubble            { font-size: 11px; padding: 0.35rem 0.7rem;
-                               bottom: calc(var(--char-height) + 42px);
-                               right: calc(var(--char-height) * 0.25 + 8px); }
-  #speech-bubble::before    { right: 25px; }
-  #speech-bubble::after     { right: 22px; }
+/* Medium: shrink character gap */
+@media (max-width: 1400px) {
+  :root { --char-width: 300px; }
+}
+/* Tablet: hide character, full-width panels */
+@media (max-width: 1000px) {
+  :root                     { --char-width: 0px; --char-height: 40vh; }
+  #character-wrap           { display: none; }
+  #speech-bubble            { display: none; }
   #neon-title               { font-size: 16px; letter-spacing: 2px; }
   #neon-title::before,
   #neon-title::after        { width: 30px; }
+  #deco-column              { display: none; }
+}
+/* Small character sizing (when visible on 1000-1400px) */
+@media (max-width: 1200px) and (min-width: 1001px) {
+  :root                     { --char-height: 40vh; }
+  #speech-bubble            { font-size: 11px; padding: 0.35rem 0.7rem;
+                               top: calc(50% - var(--char-height) / 2 - 42px);
+                               right: calc(var(--char-height) * 0.25 + 8px); }
+  #speech-bubble::before    { right: 25px; }
+  #speech-bubble::after     { right: 22px; }
   #deco-column              { left: -44px; }
   .deco-line                { font-size: 9px; letter-spacing: 1px; }
 }
@@ -611,6 +744,15 @@ body::after {
 
 <!-- Character + deco -->
 <div id="character-wrap">
+  <!-- Orbit rings -->
+  <div class="orbit-ring orbit-1">
+    <span class="orbit-text">ハツネミク・SYS://NEURAL_ONLINE・01001011・CLAUDE_CORE_v2.1.4・DEEPSEEK_READY・>>EXEC・</span>
+  </div>
+  <div class="orbit-ring orbit-2">
+    <span class="orbit-text">・BUILD_2026・MEM:OK・GPU://ACTIVE・NODES:4・</span>
+  </div>
+  <!-- Status panel -->
+  <div id="char-status-panel">▣ VOCALOID_02 / ONLINE / CONN_STABLE</div>
   <div id="neon-strip"></div>
   <div id="deco-column">
     <span class="deco-line">ミク</span>
@@ -623,6 +765,16 @@ body::after {
     <span class="deco-line">ハツネ</span>
   </div>
   <img id="character-img" src="/character.png" alt="character">
+  <!-- Audio bars -->
+  <div id="char-audio-bars">
+    <span class="audio-bar"></span>
+    <span class="audio-bar"></span>
+    <span class="audio-bar"></span>
+    <span class="audio-bar"></span>
+    <span class="audio-bar"></span>
+    <span class="audio-bar"></span>
+    <span class="audio-bar"></span>
+  </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5/lib/xterm.min.js"></script>

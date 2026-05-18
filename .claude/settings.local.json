@@ -24,7 +24,8 @@
       "Bash(git remote *)",
       "Bash(git push *)",
       "Bash(curl *)",
-      "Bash(kill %1)"
+      "Bash(kill %1)",
+      "Bash(pkill -f \"node server.js\")"
     ]
   }
 }
